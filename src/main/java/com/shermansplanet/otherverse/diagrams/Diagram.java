@@ -173,6 +173,7 @@ public class Diagram {
                 || MobTransfusions.tryFeedFromMob(circle, this)
                 || ConnectionBlockManager.tryMakeBlocker(level, circle, this)
                 || ContractManager.tryMakeContract(level, circle, this)
+                || ContractManager.tryApplyContract(level, circle, this)
                 || FleshbindingManager.tryCinnabind(level, circle, this)
                 || DemesnesManager.tryMakePortal(level, circle, this)
                 || RuinsManager.tryEnchantArmor(level, circle, this)

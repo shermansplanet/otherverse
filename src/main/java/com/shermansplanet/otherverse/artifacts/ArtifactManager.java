@@ -4,28 +4,22 @@ import com.mojang.datafixers.util.Pair;
 import com.mojang.logging.LogUtils;
 import com.shermansplanet.otherverse.Otherverse;
 import com.shermansplanet.otherverse.OtherverseConfig;
-import com.shermansplanet.otherverse.ReskinManager;
 import com.shermansplanet.otherverse.binding.MobBindingInfluenceUtils;
 import com.shermansplanet.otherverse.diagrams.*;
-import com.shermansplanet.otherverse.familiar.MobRetexturer;
 import com.shermansplanet.otherverse.registries.OtherverseItems;
-import com.shermansplanet.otherverse.ruins.MemorySnareBlockEntity;
 import com.shermansplanet.otherverse.spirits.HallowHelper;
 import com.shermansplanet.otherverse.spirits.SpiritLabeler;
 import com.shermansplanet.otherverse.spirits.SpiritType;
 import com.shermansplanet.otherverse.spirits.Spirits;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
-import net.minecraft.core.particles.ItemParticleOption;
-import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.Style;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.sounds.SoundEvents;
-import net.minecraft.sounds.SoundSource;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.BiomeTags;
 import net.minecraft.tags.ItemTags;
 import net.minecraft.world.InteractionResult;
@@ -41,7 +35,6 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.biome.Biomes;
-import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.SpawnerBlockEntity;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.common.Tags;
@@ -80,10 +73,19 @@ public class ArtifactManager {
     }
 
     @SubscribeEvent
-    public static void setBiome(PlayerInteractEvent.RightClickItem event) {
+    public static void onClickCoal(PlayerInteractEvent.RightClickItem event) {
+        if(event.isCanceled()) return;
         if (!(event.getLevel() instanceof ServerLevel sl) || !event.getItemStack().is(OtherverseItems.REALM_WRACKED_COAL.get()))
             return;
         var biome = sl.getBiome(event.getEntity().blockPosition());
+        setBiome(sl, biome, event.getItemStack());
+    }
+
+    public static void setBiome(ServerLevel sl, Holder<Biome> biome, ItemStack stack) {
+        if(stack.hasTag() && stack.getTag().contains("wracked_time")){
+            var duration = sl.getGameTime() - stack.getTag().getLong("wracked_time");
+            if(duration < 5) return;
+        }
         var spiritTypes = MobBindingInfluenceUtils.getSpiritTypes(biome, sl);
         if (spiritTypes.isEmpty()) return;
         spiritTypes.addAll(new ArrayList<>(spiritTypes));
@@ -101,7 +103,8 @@ public class ArtifactManager {
         tag.putString("registry", biome.unwrapKey().get().registry().toString());
         tag.putString("location", biome.unwrapKey().get().location().toString());
         tag.put("spirits", spiritAmountTag);
-        event.getItemStack().getOrCreateTag().put("wracked_biome", tag);
+        stack.getOrCreateTag().putLong("wracked_time", sl.getGameTime());
+        stack.getOrCreateTag().put("wracked_biome", tag);
     }
 
     public static Collection<SpiritType> getColorsFor(Holder<Biome> biome, Level level) {
@@ -248,6 +251,18 @@ public class ArtifactManager {
     public static void onUse(PlayerInteractEvent.RightClickBlock event) {
         var be = event.getLevel().getBlockEntity(event.getPos());
         if (be instanceof BiomeBrazierBlockEntity brazier) {
+            if (event.getItemStack().is(Items.COAL) && brazier.scryBiomeString != null && event.getEntity() instanceof ServerPlayer sp) {
+                var biomeName = ResourceLocation.parse(brazier.scryBiomeString);
+                var registry = sp.serverLevel().registryAccess().registry(Registries.BIOME).get();
+                var scryBiome = registry.getHolderOrThrow(registry.getResourceKey(registry.get(biomeName)).get());
+                var stack = OtherverseItems.REALM_WRACKED_COAL.get().getDefaultInstance();
+                setBiome(sp.serverLevel(), scryBiome, stack);
+                sp.setItemInHand(event.getHand(), stack);
+                event.setCanceled(true);
+                event.setCancellationResult(InteractionResult.CONSUME);
+                return;
+            }
+
             var primes = OtherverseConfig.getPrimesForDimension(event.getLevel());
             if (primes.contains(event.getItemStack().getItem())) {
                 if (!event.getEntity().isCreative()) {
@@ -306,15 +321,15 @@ public class ArtifactManager {
         event.setUseItem(Event.Result.DENY);
         event.setResult(Event.Result.ALLOW);
 
-        if(event.getItemStack().getCount() == 1){
+        if (event.getItemStack().getCount() == 1) {
             setEntity(event.getItemStack(), et);
         }
 
         var newStack = event.getItemStack().copyWithCount(1);
         event.getItemStack().shrink(1);
-        if(event.getItemStack().isEmpty()) event.getEntity().getInventory().removeItem(event.getItemStack());
+        if (event.getItemStack().isEmpty()) event.getEntity().getInventory().removeItem(event.getItemStack());
         setEntity(newStack, et);
-        if(!event.getEntity().getInventory().add(newStack)){
+        if (!event.getEntity().getInventory().add(newStack)) {
             event.getEntity().drop(newStack, false);
         }
     }

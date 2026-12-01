@@ -6,7 +6,7 @@
     "pages": [
         {
             "type": "patchouli:text",
-            "text": "Much like spirits, bound mobs can be drained of health to transfuse whatever their binding focus is influencing. These recipes can be found in the same JEI tab as spirit transfusion. Note that some recipes require multiple mobs to be drained at once. Many mobs can also be drained directly for spirits, which can be found in the Spiritual Composition JEI tab."
+            "text": "Much like spirits, bound mobs' health can be drained to transfuse what their binding (or the focus they're currently in) is influencing. These recipes can be found in the same JEI tab as spirit transfusion. Note that some recipes require multiple mobs to be drained at once. Many mobs can also be drained directly for spirits, which can be found in the Spiritual Composition JEI tab."
         },
         {
             "type": "patchouli:image",

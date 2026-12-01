@@ -38,7 +38,7 @@
         },
         {
             "type": "patchouli:text",
-            "text": "To use a biome brazier to load chunks, you'll need a dimension shrine. You can read more about those in the Shamanism book."
+            "text": "You can also use normal coal on a scrying brazier to create realm-wracked coal of the scried biome.$(br2)To use a biome brazier to load chunks, you'll need a dimension shrine. You can read more about those in the Shamanism book."
         }
     ]
 }

@@ -62,6 +62,19 @@ public class ContractManager {
             new Vec3i(-1, 0, -1),
     };
 
+    public static boolean tryApplyContract(ServerLevel level, ChalkCircle circle, Diagram diagram) {
+        var contract = circle.getItem();
+        if(contract == null || !contract.is(OtherverseItems.CONTRACT.get())) return false;
+        var targetPos = diagram.influences.get(circle.getPos());
+        if(targetPos == null) return false;
+        var binding = DiagramManager.getBindingOrBoundMobAt(level, targetPos);
+        if(binding == null || binding.mob == null) return false;
+        var contractTag = contract.getOrCreateTag().getCompound("contract");
+        if(binding.contract.equals(contractTag)) return false;
+        applyContract(contractTag, binding.mob, false);
+        return true;
+    }
+
     public static class PositionOrSpindle {
         boolean isPosition;
         int x, y, z;

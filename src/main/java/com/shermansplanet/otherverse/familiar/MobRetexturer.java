@@ -298,6 +298,7 @@ public class MobRetexturer {
         public Palette(Collection<NativeImage> images, boolean isForItem) {
             var blobs = new ArrayList<ArrayList<Pixel>>();
             for (var image : images) {
+                if(image == null) image = MissingTextureAtlasSprite.getTexture().getPixels();
                 var WIDTH = isForItem ? Math.min(image.getWidth(), image.getHeight()) : image.getWidth();
                 var HEIGHT = isForItem ? Math.min(image.getWidth(), image.getHeight()) : image.getHeight();
                 var cutoff = isForItem || HEIGHT > 32 ? CONNECTED_CUTOFF : HEIGHT > 16 ? CONNECTED_CUTOFF_MEDIUM : CONNECTED_CUTOFF_SMALL;

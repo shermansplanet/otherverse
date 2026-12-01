@@ -76,6 +76,7 @@ public class BiomeBrazierBlockEntity extends BlockEntity {
     public MutableComponent[] labels = null;
     private String originalBiomeString = null;
     private Vec3 direction = Vec3.ZERO;
+    public String scryBiomeString;
     private static boolean wasDay = true;
 
     public BiomeBrazierBlockEntity(BlockPos pos, BlockState state) {
@@ -553,6 +554,7 @@ public class BiomeBrazierBlockEntity extends BlockEntity {
         tag.putFloat("dirX", (float) direction.x);
         tag.putFloat("dirY", (float) direction.y);
         tag.putFloat("dirZ", (float) direction.z);
+        if (scryBiomeString != null) tag.putString("scryBiomeString", scryBiomeString);
         if (originalBiomeString != null) tag.putString("originalBiomeString", originalBiomeString);
     }
 
@@ -579,6 +581,7 @@ public class BiomeBrazierBlockEntity extends BlockEntity {
                 tag.getFloat("dirX"), tag.getFloat("dirY"), tag.getFloat("dirZ"));
         activations = tag.getInt("activations");
         if (tag.contains("originalBiomeString")) originalBiomeString = tag.getString("originalBiomeString");
+        if (tag.contains("scryBiomeString")) scryBiomeString = tag.getString("scryBiomeString");
         setLabels();
     }
 
@@ -637,12 +640,13 @@ public class BiomeBrazierBlockEntity extends BlockEntity {
             } else {
                 var biomeComponent = Component.translatable("biome." + biomeName.toString().replace(':', '.'));
                 var registry = sl.registryAccess().registry(Registries.BIOME).get();
-                var biome = registry.getHolderOrThrow(registry.getResourceKey(registry.get(biomeName)).get());
+                var scryBiome = registry.getHolderOrThrow(registry.getResourceKey(registry.get(biomeName)).get());
+                scryBiomeString = biomeName.toString();
                 for (var player : players) {
                     player.displayClientMessage(Component.translatable("otherverse.brazier.locating", biomeComponent), false);
                 }
                 new Thread(() -> {
-                    var result = sl.findClosestBiome3d(Predicate.isEqual(biome), getBlockPos(), 6400, 32, 64);
+                    var result = sl.findClosestBiome3d(Predicate.isEqual(scryBiome), getBlockPos(), 6400, 32, 64);
                     if (result == null || result.getFirst() == null) {
                         for (var player : players)
                             player.displayClientMessage(Component.translatable("otherverse.brazier.not_found", biomeComponent), false);

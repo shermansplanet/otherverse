@@ -429,7 +429,7 @@ public class MobBindingInfluenceUtils {
         register(et, food, -amount, fromGenerated);
     }
 
-    public static int GetInfluence(Mob mob, ItemStack item) {
+    public static int GetInfluence(Mob mob, IFocus focus, HashSet<Integer> visitedMobs) {
         HashMap<ItemOrEntityType, Integer> influenceMap = allBindingInfluences.get(mob.getType());
 
         if (influenceMap == null) {
@@ -440,12 +440,26 @@ public class MobBindingInfluenceUtils {
             return 0;
         }
 
-        if (item.is(OtherverseItems.IDOL.get())) {
+        var item = focus.getItem();
+
+        var binding = BindingOrFleshbinding.createFrom(focus);
+        if (binding != null && binding.entityType != null) {
+            if(binding.bindingInfo != null && binding.bindingInfo.mob != null && !visitedMobs.add(binding.bindingInfo.mob.getId())) return 0;
             var ioe = new ItemOrEntityType(IdolItem.getType(item));
             if (influenceMap.containsKey(ioe)) {
                 return influenceMap.get(ioe);
             }
-            return 0;
+            var st = mobSpirits.get(binding.entityType);
+            ItemOrEntityType spiritItem = new ItemOrEntityType(Spirits.spiritItems.get(st).get());
+            if (influenceMap.containsKey(spiritItem)) {
+                return influenceMap.get(spiritItem) * binding.getHealth();
+            }
+            var mobSpiritType = mobSpirits.get(mob.getType());
+            if (mobSpiritType == st) {
+                return -binding.getHealth();
+            } else if (SpiritTransfer.getOppositeSpiritType(mobSpiritType) == st) {
+                return binding.getHealth();
+            }
         }
 
         if (item.hasTag() && item.getTag().contains("linked_position_x")) {
@@ -477,6 +491,25 @@ public class MobBindingInfluenceUtils {
                 return hallowTag.getInt("spirit_count");
             }
         }
+
+        var itemSpirits = SpiritLabeler.getSpiritsFor(item.getItem());
+        if (itemSpirits != null) {
+            for (var spiritAmount : itemSpirits.entrySet()) {
+                var st = spiritAmount.getKey();
+                var amount = spiritAmount.getValue();
+                ItemOrEntityType spiritItem = new ItemOrEntityType(Spirits.spiritItems.get(st).get());
+                if (influenceMap.containsKey(spiritItem)) {
+                    return influenceMap.get(spiritItem) * amount;
+                }
+                var mobSpiritType = mobSpirits.get(mob.getType());
+                if (mobSpiritType == st) {
+                    return -amount;
+                } else if (SpiritTransfer.getOppositeSpiritType(mobSpiritType) == st) {
+                    return amount;
+                }
+            }
+        }
+
         var ioe = new ItemOrEntityType(item.getItem());
         if (influenceMap.containsKey(ioe)) {
             return influenceMap.get(ioe);
@@ -484,18 +517,19 @@ public class MobBindingInfluenceUtils {
         return 0;
     }
 
-    public static Pair<Integer, Integer> GetTotalInfluence(Mob mob, List<ItemStack> items) {
+    public static Pair<Integer, Integer> GetTotalInfluence(Mob mob, List<IFocus> items) {
         int positiveInfluence = 0;
         int negativeInfluence = 0;
-        for (ItemStack item : items) {
-            var influence = GetInfluence(mob, item);
+        var visitedMobs = new HashSet<Integer>();
+        for (IFocus focus : items) {
+            var influence = GetInfluence(mob, focus, visitedMobs);
             positiveInfluence += Math.max(0, -influence);
             negativeInfluence += Math.max(0, influence);
         }
         return new Pair<>(positiveInfluence, negativeInfluence);
     }
 
-    public static Pair<Boolean, Boolean> CanBeBound(Mob mob, List<ItemStack> items, IFocus focus) {
+    public static Pair<Boolean, Boolean> CanBeBound(Mob mob, List<IFocus> items, IFocus focus) {
         var bothInfluence = GetTotalInfluence(mob, items);
         var positiveInfluence = bothInfluence.getFirst();
         var negativeInfluence = bothInfluence.getSecond();
@@ -580,6 +614,7 @@ public class MobBindingInfluenceUtils {
         if (serverMobInstancesAnalyzed) return;
         serverMobInstancesAnalyzed = true;
         cachedLevel = level;
+        var hunterTag = TagKey.create(Registries.ENTITY_TYPE, ResourceLocation.fromNamespaceAndPath("desecrated", "hunters"));
         for (EntityType<?> et : ForgeRegistries.ENTITY_TYPES) {
             if (et.getCategory() == MobCategory.MISC) continue;
             Entity instance = et.create(level);
@@ -593,17 +628,25 @@ public class MobBindingInfluenceUtils {
                     var key = ForgeRegistries.ENTITY_TYPES.getKey(et);
                     var mobname = key.getPath();
                     var registered = false;
-                    for (var namepart : mobname.split("_")) {
-                        var spiritType = SpiritLabeler.SPIRIT_KEYWORDS.get(namepart);
-                        if (spiritType == null) continue;
-                        registerMobSpirit(le, spiritType);
+                    if (et.is(hunterTag)) {
+                        registerMobSpirit(le, Spirits.TECH);
                         registered = true;
-                        break;
+                    }
+                    if (!registered) {
+                        for (var namepart : mobname.split("_")) {
+                            var spiritType = SpiritLabeler.SPIRIT_KEYWORDS.get(namepart);
+                            if (spiritType == null) continue;
+                            registerMobSpirit(le, spiritType);
+                            registered = true;
+                            break;
+                        }
                     }
                     if (!registered) {
                         var modname = key.getNamespace();
                         if (modname.equals("macabre") || modname.equals("sons_of_sins") || modname.equals("clanginghowl") || modname.equals("bloodyhell")) {
                             registerMobSpirit(le, Spirits.FLESH);
+                        } else if (modname.equals("botania")) {
+                            registerMobSpirit(le, Spirits.NATURE);
                         } else if (modname.equals("netherman")) {
                             registerMobSpirit(le, Spirits.NETHER);
                         } else if (mob instanceof WaterAnimal || mob.getMobType() == MobType.WATER) {

@@ -6,6 +6,7 @@ import com.shermansplanet.otherverse.OtherversePacketHandler;
 import com.shermansplanet.otherverse.PracticeWorldManager;
 import com.shermansplanet.otherverse.demesnes.DemesnesManager;
 import com.shermansplanet.otherverse.diagrams.BlockFocus;
+import com.shermansplanet.otherverse.diagrams.ChalkCircle;
 import com.shermansplanet.otherverse.diagrams.DiagramManager;
 import com.shermansplanet.otherverse.diagrams.IFocus;
 import com.shermansplanet.otherverse.familiar.FaceSetter;
@@ -23,6 +24,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
+import net.minecraft.util.Unit;
 import net.minecraft.world.entity.*;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.goal.Goal;
@@ -34,6 +36,7 @@ import net.minecraft.world.entity.ai.memory.WalkTarget;
 import net.minecraft.world.entity.animal.Sheep;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.monster.Shulker;
+import net.minecraft.world.entity.monster.warden.Warden;
 import net.minecraft.world.entity.npc.Villager;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.FishingHook;
@@ -83,6 +86,9 @@ public class BoundGoal extends Goal {
             mob.getPersistentData().put(REMEMBERED_BLOCKS, new CompoundTag());
         }
         if (mob.getType() == EntityType.VILLAGER) speedModifier = 0.5f;
+        if (mob instanceof Warden w) {
+            w.getBrain().setMemoryWithExpiry(MemoryModuleType.DIG_COOLDOWN, Unit.INSTANCE, 120000L);
+        }
         this.binding = binding;
         this.setFlags(EnumSet.of(Flag.MOVE, Flag.TARGET));
         bindingWearInterval = BindingManager.getBindingWearInterval(mob.getMaxHealth(), binding == null || binding.isPositive);
@@ -100,7 +106,7 @@ public class BoundGoal extends Goal {
 
     @Override
     public void start() {
-        mob.getNavigation().stop();
+        stopNav();
         mob.targetSelector.disableControlFlag(Flag.TARGET);
     }
 
@@ -151,7 +157,8 @@ public class BoundGoal extends Goal {
         var atk = mob.getAttribute(Attributes.ATTACK_DAMAGE);
         var s = switch (currentMode) {
             case 0 -> "otherverse.familiar_mode.contract";
-            case 1 -> (atk == null || atk.getValue() < 0.5f) ? "otherverse.familiar_mode.follow" : "otherverse.familiar_mode.follow_attack";
+            case 1 ->
+                    (atk == null || atk.getValue() < 0.5f) ? "otherverse.familiar_mode.follow" : "otherverse.familiar_mode.follow_attack";
             case 2 -> "otherverse.familiar_mode.stay";
             default -> throw new IllegalStateException("Unexpected value: " + currentMode);
         };
@@ -202,13 +209,17 @@ public class BoundGoal extends Goal {
         } else if (currentMode == 1) {
             followPlayer();
         } else if (currentMode == 2) {
-            mob.getNavigation().stop();
-        } else if (currentMode == 0 && currentDecider != null) {
-            tickContract();
-            if (isTamed && cooldown == 1000) {
-                cooldown = 0;
-                OtherversePacketHandler.INSTANCE.send(PacketDistributor.ALL.noArg(),
-                        new BindingUpdateMessage(mob, BindingUpdateMessage.BindingUpdateType.CONTRACT, mob.getPersistentData(), BindingUpdateMessage.BindingType.UNBOUND, true));
+            stopNav();
+        } else if (currentMode == 0) {
+            if (currentDecider == null) {
+                stopNav();
+            } else {
+                tickContract();
+                if (isTamed && cooldown == 1000) {
+                    cooldown = 0;
+                    OtherversePacketHandler.INSTANCE.send(PacketDistributor.ALL.noArg(),
+                            new BindingUpdateMessage(mob, BindingUpdateMessage.BindingUpdateType.CONTRACT, mob.getPersistentData(), BindingUpdateMessage.BindingType.UNBOUND, true));
+                }
             }
         }
         mob.getBrain().setActiveActivityToFirstValid(ImmutableList.of(isAttacking ? Activity.FIGHT : Activity.IDLE));
@@ -244,18 +255,12 @@ public class BoundGoal extends Goal {
 
         int SPIRIT_DRAIN = BindingManager.getSpiritDrain(mob.getMaxHealth());
 
-        for (var influence : bindingFocus.getDiagram().influences.entrySet()) {
-            LOGGER.debug("{} -> {}", influence.getKey(), influence.getValue());
-            if (!influence.getValue().equals(bindingFocus.getPos())) {
-                continue;
-            }
-            IFocus focus = DiagramManager.getFocus(influence.getKey(), level);
-            if (focus == null) {
-                continue;
-            }
-            ItemStack itemStack = focus.getItem();
-            LOGGER.debug("ITEM: {} ", itemStack);
-            if (MobBindingInfluenceUtils.GetInfluence(mob, itemStack) * (binding.isPositive ? 1 : -1) >= 0) {
+        var influenceItems = new ArrayList<IFocus>();
+        BindingManager.fillInfluenceRecursive(mob, bindingFocus, influenceItems, new HashSet<>());
+        var visitedMobs = new HashSet<Integer>();
+        for (var influence : influenceItems) {
+            ItemStack itemStack = influence.getItem();
+            if (MobBindingInfluenceUtils.GetInfluence(mob, influence, visitedMobs) * (binding.isPositive ? 1 : -1) >= 0) {
                 continue;
             }
             if (itemStack.hasTag()) {
@@ -263,11 +268,11 @@ public class BoundGoal extends Goal {
                 var isTablet = tag.contains("linked_position_x");
                 if (isTablet || itemStack.getTag().contains("hallow")) {
                     var spiritType = Spirits.spiritsByLabel.get(isTablet ? tag.getString("spirit_type") : tag.getCompound("hallow").getString("spirit_type"));
-                    var spent = focus.drainHallow(spiritType, SPIRIT_DRAIN, true, true);
+                    var spent = influence.drainHallow(spiritType, SPIRIT_DRAIN, true, true);
                     if (spent < SPIRIT_DRAIN) continue;
                 }
             }
-            foci.add(focus);
+            foci.add(influence);
         }
 
         if (foci.isEmpty()) {
@@ -283,12 +288,19 @@ public class BoundGoal extends Goal {
             var isTablet = tag.contains("linked_position_x");
             mostUniqueFocus.drainHallow(Spirits.spiritsByLabel.get((isTablet ? tag : tag.getCompound("hallow")).getString("spirit_type")), SPIRIT_DRAIN, true, false);
         } else if (mostUniqueItem.getItem() instanceof IdolItem) {
-            BindingInfo bindingInfo = DiagramManager.getOrCreateLevelData(level).bindingsByPosition.get(mostUniqueFocus.getPos());
-            if (bindingInfo == null || bindingInfo.mob == null) {
-                LOGGER.debug("NULL BINDING INFO");
+            BindingOrFleshbinding binding = null;
+            if (mostUniqueFocus instanceof ChalkCircle cc) {
+                binding = new BindingOrFleshbinding(cc);
             } else {
-                bindingInfo.mob.hurt(level.damageSources().fellOutOfWorld(), SPIRIT_DRAIN);
+                BindingInfo bindingInfo = DiagramManager.getOrCreateLevelData(level).bindingsByPosition.get(mostUniqueFocus.getPos());
+                if (bindingInfo == null || bindingInfo.mob == null) {
+                    LOGGER.debug("NULL BINDING INFO");
+                } else {
+                    binding = new BindingOrFleshbinding(bindingInfo);
+                    bindingInfo.mob.hurt(level.damageSources().fellOutOfWorld(), SPIRIT_DRAIN);
+                }
             }
+            if (binding != null) binding.changeHealth(-SPIRIT_DRAIN, level);
         } else {
             mostUniqueFocus.drainItem();
         }
@@ -306,7 +318,7 @@ public class BoundGoal extends Goal {
     private void subdueTarget(ItemStack held) {
         if (!(mob.level() instanceof ServerLevel sl)) return;
         var target = SympathyManager.getEntityByUniqueId(held.getTag().getString("sympathy_target"), sl);
-        if (target == null || (target instanceof Mob m && m.isDeadOrDying())) {
+        if (target == null || (target instanceof Mob m && (m.isDeadOrDying() || m.isRemoved()))) {
             ItemEntity itementity = new ItemEntity(sl,
                     mob.getX(0.5f), mob.getY(0.5f), mob.getZ(0.5f),
                     held.copy());
@@ -328,16 +340,16 @@ public class BoundGoal extends Goal {
             isAttacking = false;
         }
         if (!mob.getBoundingBox().inflate(1).intersects(targetMob.getBoundingBox().inflate(1))) {
-            mob.getNavigation().moveTo(targetMob, speedModifier);
+            moveTo(targetMob, speedModifier);
             return;
         }
-        targetMob.getNavigation().stop();
+        stopNav(targetMob);
         BindingManager.stopAttacking(targetMob, false);
         if (practitioner == null) {
             getPractitioner();
             if (practitioner == null) return;
         }
-        mob.getNavigation().moveTo(practitioner, speedModifier * 0.5f);
+        moveTo(practitioner, speedModifier * 0.5f);
         var diff = mob.position().subtract(targetMob.position()).normalize().scale(0.03f);
         var d1 = targetMob.position().subtract(mob.position()).normalize();
         var d2 = practitioner.position().subtract(mob.position()).normalize();
@@ -345,7 +357,7 @@ public class BoundGoal extends Goal {
         if (dot < 0) {
             if (dot < -0.5f) {
                 targetMob.push(diff.x, diff.y, diff.z);
-                targetMob.getNavigation().moveTo(mob, 1);
+                moveTo(mob, 1);
             }
         } else {
             targetMob.push(diff.z, diff.y, -diff.x);
@@ -480,11 +492,11 @@ public class BoundGoal extends Goal {
         }
         if (practitioner == null) return;
         var targetMob = practitioner.getLastHurtMob();
-        if (targetMob == null || targetMob.isDeadOrDying()) {
+        if (targetMob == null || targetMob.isDeadOrDying() || targetMob.isRemoved()) {
             targetMob = practitioner.getLastHurtByMob();
         }
         if (targetMob == practitioner) targetMob = null;
-        if (targetMob == null || targetMob.isDeadOrDying()) {
+        if (targetMob == null || targetMob.isDeadOrDying() || targetMob.isRemoved()) {
             for (var e : mob.level().getEntities(mob, mob.getBoundingBox().inflate(32))) {
                 if (!(e instanceof Mob otherMob)) continue;
                 if (otherMob.getTarget() == practitioner) {
@@ -506,16 +518,16 @@ public class BoundGoal extends Goal {
                 }
             }
         }
-        var shouldAttack = !(targetMob == null || !targetMob.isAttackable() || targetMob.isDeadOrDying());
+        var shouldAttack = !(targetMob == null || !targetMob.isAttackable() || targetMob.isDeadOrDying() || targetMob.isRemoved());
 
         if (!shouldAttack) {
             BindingManager.tickOtherGoals(mob);
             BindingManager.stopAttacking(mob, false);
             if (shouldMoveToPractitioner) {
                 mob.getBrain().setMemory(MemoryModuleType.WALK_TARGET, new WalkTarget(practitioner, 1, limit));
-                mob.getNavigation().moveTo(practitioner, speedModifier);
+                moveTo(practitioner, speedModifier);
             } else {
-                mob.getNavigation().stop();
+                stopNav();
                 mob.getBrain().eraseMemory(MemoryModuleType.WALK_TARGET);
             }
             isAttacking = false;
@@ -523,6 +535,29 @@ public class BoundGoal extends Goal {
         }
 
         startAttacking(targetMob);
+    }
+
+    public boolean moveTo(Entity entity, double speed) {
+        if (shouldBypassNav(mob)) {
+            mob.getMoveControl().setWantedPosition(entity.getX(), entity.getY(), entity.getZ(), speed);
+        }
+        return mob.getNavigation().moveTo(entity, speed);
+    }
+
+    private static boolean shouldBypassNav(Mob mob) {
+        var et = mob.getType();
+        return et == EntityType.GHAST || et == EntityType.BAT || et == EntityType.PHANTOM;
+    }
+
+    public void stopNav() {
+        stopNav(mob);
+    }
+
+    public static void stopNav(Mob mob) {
+        if (shouldBypassNav(mob)) {
+            mob.getMoveControl().setWantedPosition(mob.getX(), mob.getY(), mob.getZ(), 0);
+        }
+        mob.getNavigation().stop();
     }
 
     public static boolean isAttackGoal(Goal g) {
@@ -572,6 +607,7 @@ public class BoundGoal extends Goal {
                     task.resetLookIndex();
                 }
             } else {
+                stopNav();
                 return;
             }
         }

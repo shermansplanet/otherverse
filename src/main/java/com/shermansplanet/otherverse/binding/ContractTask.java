@@ -44,6 +44,9 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.*;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.level.block.state.properties.DirectionProperty;
+import net.minecraft.world.level.block.state.properties.Property;
 import net.minecraft.world.level.gameevent.GameEvent;
 import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.phys.AABB;
@@ -100,6 +103,8 @@ public class ContractTask {
 
     static {
         harvestItemRemaps.put(ResourceLocation.fromNamespaceAndPath("minecraft", "wheat"), ResourceLocation.fromNamespaceAndPath("minecraft", "wheat_seeds"));
+        harvestItemRemaps.put(ResourceLocation.fromNamespaceAndPath("minecraft", "sweet_berries"), ResourceLocation.fromNamespaceAndPath("minecraft", "sweet_berry_bush"));
+        harvestItemRemaps.put(ResourceLocation.fromNamespaceAndPath("minecraft", "glow_berries"), ResourceLocation.fromNamespaceAndPath("minecraft", "cave_vines"));
         harvestItemRemaps.put(ResourceLocation.fromNamespaceAndPath("minecraft", "brown_mushroom"), ResourceLocation.fromNamespaceAndPath("farmersdelight", "brown_mushroom_colony"));
         harvestItemRemaps.put(ResourceLocation.fromNamespaceAndPath("minecraft", "red_mushroom"), ResourceLocation.fromNamespaceAndPath("farmersdelight", "red_mushroom_colony"));
         harvestItemRemaps.put(ResourceLocation.fromNamespaceAndPath("minecraft", "crimson_fungus"), ResourceLocation.fromNamespaceAndPath("mynethersdelight", "crimson_fungus_colony"));
@@ -256,15 +261,14 @@ public class ContractTask {
         return tagFilter.equals(stack.getTag().toString());
     }
 
-    private boolean isValidCropBlock(Level level, Block block, BlockState blockState) {
+    private boolean isValidCropBlock(Level level, Block block, BlockState blockState, BlockPos pos) {
         if (block instanceof CropBlock cb) return cb.isMaxAge(blockState);
         if (block instanceof ChorusFlowerBlock) return blockState.getValue(ChorusFlowerBlock.AGE) == 5;
         if (block instanceof BonemealableBlock bb) {
-            if (block instanceof NetherWartBlock nw && !nw.isRandomlyTicking(blockState)) return true;
-            var id = ForgeRegistries.BLOCKS.getKey(block);
+//            if (block instanceof BushBlock bush && !bush.isRandomlyTicking(blockState)) return true;
+            if (block == Blocks.CAVE_VINES) return level.getBlockState(pos.above()).is(Blocks.CAVE_VINES_PLANT);
             try {
-                if (id != null && id.getPath().endsWith("_colony"))
-                    return !bb.isValidBonemealTarget(level, null, blockState, false);
+                return !bb.isValidBonemealTarget(level, null, blockState, false);
             } catch (Exception ignored) {
 
             }
@@ -272,9 +276,9 @@ public class ContractTask {
         return false;
     }
 
-    private boolean isValidBlock(BlockState blockState) {
+    private boolean isValidBlock(BlockState blockState, BlockPos pos) {
         var block = blockState.getBlock();
-        if (harvesting && !isValidCropBlock(mob.level(), block, blockState)) return false;
+        if (harvesting && !isValidCropBlock(mob.level(), block, blockState, pos)) return false;
         if (itemFilters.isEmpty()) {
             return !felling || (blockState.is(BlockTags.LOGS));
         }
@@ -454,7 +458,7 @@ public class ContractTask {
                 }
                 // fall back to MOVE
             case MOVE:
-                return isValidBlock(mob.level().getBlockState(pos));
+                return isValidBlock(mob.level().getBlockState(pos), pos);
             case PUT:
                 if (blockFilters.isEmpty() && inPositionFilter && mob.level().isEmptyBlock(pos)) {
                     return true;
@@ -508,7 +512,7 @@ public class ContractTask {
                 }
                 return tryPlaceBlock(pos, heldItem, false, false);
             case OBSERVE:
-                if (countMin <= 1 && isValidBlock(mob.level().getBlockState(pos))) {
+                if (countMin <= 1 && isValidBlock(mob.level().getBlockState(pos), pos)) {
                     return true;
                 }
             case TAKE:
@@ -698,7 +702,7 @@ public class ContractTask {
             if (targetMob == null || !targetMob.isAttackable()) {
                 return fail();
             }
-            if (targetMob.isDeadOrDying()) {
+            if (targetMob.isDeadOrDying() || targetMob.isRemoved()) {
                 return succeed();
             }
             boundGoal.startAttacking(targetMob);
@@ -707,7 +711,7 @@ public class ContractTask {
 
         var priorTargetPos = targetPos;
 
-        if (harvesting && !isValidBlock(mob.level().getBlockState(targetPos))) return fail();
+        if (harvesting && !isValidBlock(mob.level().getBlockState(targetPos), targetPos)) return fail();
 
         if (taskType == TaskType.TAKE) {
             if (BindingManager.getHeldItem(mob).getCount() + countMin > BindingManager.getHeldItem(mob).getMaxStackSize()) {
@@ -1026,10 +1030,10 @@ public class ContractTask {
     private boolean harvestBlock() {
         BlockState blockstate = mob.level().getBlockState(targetPos);
         var block = blockstate.getBlock();
-        if (!(mob.level() instanceof ServerLevel sl) || !isValidCropBlock(mob.level(), block, blockstate))
+        if (!(mob.level() instanceof ServerLevel sl) || !isValidCropBlock(mob.level(), block, blockstate, targetPos))
             return fail();
         Item blockItem = blockstate.getBlock().asItem();
-        if (blockItem == Items.CHORUS_FLOWER) {
+        if (blockItem == Items.CHORUS_FLOWER || block == Blocks.CAVE_VINES) {
             this.mob.level().destroyBlock(targetPos, true, mob);
         } else {
             MutableBoolean hasTaken = new MutableBoolean(false);
@@ -1051,7 +1055,13 @@ public class ContractTask {
             if (hasTaken.isFalse()) {
                 this.mob.level().destroyBlock(targetPos, false, mob);
             } else {
-                mob.level().setBlockAndUpdate(targetPos, block.defaultBlockState());
+                var state = block.defaultBlockState();
+                for (var prop : new DirectionProperty[]{BlockStateProperties.HORIZONTAL_FACING, BlockStateProperties.FACING}) {
+                    if (state.hasProperty(prop)) {
+                        state = state.setValue(prop, blockstate.getValue(prop));
+                    }
+                }
+                mob.level().setBlockAndUpdate(targetPos, state);
             }
         }
         mob.level().playSound(null, targetPos, blockstate.getSoundType().getBreakSound(), SoundSource.BLOCKS, 1f, 1f);

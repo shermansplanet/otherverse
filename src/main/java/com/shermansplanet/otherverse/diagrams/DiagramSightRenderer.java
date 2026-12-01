@@ -1,8 +1,12 @@
 package com.shermansplanet.otherverse.diagrams;
 
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.VertexFormat;
 import com.mojang.datafixers.util.Pair;
 import com.mojang.logging.LogUtils;
+import com.mojang.math.Axis;
 import com.shermansplanet.otherverse.Otherverse;
 import com.shermansplanet.otherverse.SightManager;
 import com.shermansplanet.otherverse.registries.OtherverseBlocks;
@@ -13,7 +17,7 @@ import com.shermansplanet.otherverse.spirits.particles.OtherverseParticles;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
-import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.*;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -22,17 +26,21 @@ import net.minecraft.core.particles.ItemParticleOption;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
+import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.inventory.InventoryMenu;
 import net.minecraft.world.item.DyeColor;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.RenderLevelStageEvent;
 import net.minecraftforge.client.event.RenderLevelStageEvent.Stage;
+import net.minecraftforge.client.model.data.ModelData;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.TickEvent.ClientTickEvent;
 import net.minecraftforge.event.TickEvent.Type;
@@ -40,6 +48,10 @@ import net.minecraftforge.event.server.ServerAboutToStartEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.common.Mod.EventBusSubscriber.Bus;
+import org.joml.Matrix4f;
+import org.joml.Vector3f;
+import org.joml.Vector4f;
+import org.lwjgl.opengl.GL11;
 import org.slf4j.Logger;
 
 import java.util.ArrayList;
@@ -162,6 +174,7 @@ public class DiagramSightRenderer {
 
         Level level = event.getCamera().getEntity().level();
         Camera camera = event.getCamera();
+        var bufferSource = Minecraft.getInstance().renderBuffers().bufferSource();
 
         if (symmetryCenter != null) {
             if (symmetryLock != null) selectedBlockPosition = symmetryLock;
@@ -183,7 +196,7 @@ public class DiagramSightRenderer {
                     BlockPos newPos = symmetryCenter.offset(diff);
                     RenderBlock(poseStack,
                             new Vec3(newPos.getX() + 0.5, newPos.getY() + 0.5, newPos.getZ() + 0.5), 0.75f, false,
-                            false);
+                            false, bufferSource, RenderType.cutout());
                 }
                 diff = new BlockPos(diff.getX(), 0, -diff.getZ());
             }
@@ -216,9 +229,11 @@ public class DiagramSightRenderer {
         }
 
         poseStack.pushPose();
-        poseStack.translate(
-                -camera.getPosition().x(), -camera.getPosition().y(), -camera.getPosition().z());
 
+        Vec3 pos = camera.getPosition();
+        poseStack.translate(-pos.x(), -pos.y(), -pos.z());
+
+        MultiBufferSource xrayBufferSource = (ignoredRenderType) -> bufferSource.getBuffer(SightRenderType.XRAY_BLOCK);
         for (BlockPos focusPos : diagram.allFocusPositions) {
             BlockPos chosenTarget = diagram.influences.get(focusPos);
             BlockPos[] allTargets = diagram.rawInfluences.get(focusPos);
@@ -239,31 +254,63 @@ public class DiagramSightRenderer {
                         * (focusSelected ? 0.1f : -0.1f);
 
                 boolean notChosen = chosenTarget == null || !chosenTarget.equals(targetPos);
-                if (notChosen) {
-                    s *= 0.5;
-                }
 
                 RenderBlock(poseStack, new Vec3(bp.getX() + 0.5, bp.getY() + 0.5, bp.getZ() + 0.5), s,
-                        notChosen, focusSelected);
+                        notChosen, focusSelected, xrayBufferSource, null);
             }
         }
+        bufferSource.endBatch(SightRenderType.XRAY_BLOCK);
         poseStack.popPose();
     }
 
+    private static class SightRenderType extends RenderType {
+        private static final RenderType XRAY_BLOCK = create(
+                "xray_block",
+                DefaultVertexFormat.BLOCK,
+                VertexFormat.Mode.QUADS,
+                2097152,
+                true,
+                false,
+                RenderType.CompositeState.builder()
+                        .setShaderState(RENDERTYPE_CUTOUT_SHADER)
+                        .setTextureState(new RenderStateShard.TextureStateShard(InventoryMenu.BLOCK_ATLAS, false, false))
+                        .setLightmapState(LIGHTMAP)
+                        .setOverlayState(OVERLAY)
+                        .setDepthTestState(new RenderStateShard.DepthTestStateShard("xray_no_depth", GL11.GL_ALWAYS) {
+                            @Override
+                            public void setupRenderState() {
+                                RenderSystem.disableDepthTest();
+                            }
+
+                            @Override
+                            public void clearRenderState() {
+                                RenderSystem.enableDepthTest();
+                            }
+                        })
+                        .setWriteMaskState(COLOR_WRITE) // Prevents writing to the depth buffer
+                        .createCompositeState(true)
+        );
+
+        public SightRenderType(String p_173178_, VertexFormat p_173179_, VertexFormat.Mode p_173180_, int p_173181_, boolean p_173182_, boolean p_173183_, Runnable p_173184_, Runnable p_173185_) {
+            super(p_173178_, p_173179_, p_173180_, p_173181_, p_173182_, p_173183_, p_173184_, p_173185_);
+        }
+    }
+
     private static void RenderBlock(PoseStack poseStack, Vec3 pos, float scale, boolean darken,
-                                    boolean focusSelected) {
+                                    boolean focusSelected, MultiBufferSource bufferSource, RenderType renderType) {
         poseStack.pushPose();
         poseStack.translate(pos.x, pos.y - (scale < 1 ? 0.5 : 0.51), pos.z);
         poseStack.scale(scale, scale, scale);
         poseStack.translate(-0.5, 0, -0.5);
+
         Minecraft.getInstance().getBlockRenderer().renderSingleBlock(
                 OtherverseBlocks.CHALK_LINE.get().defaultBlockState()
-                        .setValue(ChalkLineBlock.chalkCircle, true)
+                        .setValue(ChalkLineBlock.chalkCircle, !darken)
                         .setValue(ChalkLineBlock.color, focusSelected ? DyeColor.ORANGE : DyeColor.CYAN),
-                poseStack, Minecraft.getInstance().renderBuffers().bufferSource(),
+                poseStack, bufferSource,
                 darken ? 128 : 255,
                 OverlayTexture.NO_OVERLAY,
-                net.minecraftforge.client.model.data.ModelData.EMPTY, RenderType.cutout());
+                net.minecraftforge.client.model.data.ModelData.EMPTY, renderType);
         poseStack.popPose();
     }
 

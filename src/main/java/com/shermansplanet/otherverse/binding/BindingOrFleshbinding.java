@@ -4,6 +4,7 @@ import com.mojang.logging.LogUtils;
 import com.shermansplanet.otherverse.demesnes.DemesnesManager;
 import com.shermansplanet.otherverse.diagrams.ChalkCircle;
 import com.shermansplanet.otherverse.diagrams.DiagramManager;
+import com.shermansplanet.otherverse.diagrams.IFocus;
 import com.shermansplanet.otherverse.registries.OtherverseItems;
 import com.shermansplanet.otherverse.sympathy.SympathyManager;
 import net.minecraft.core.BlockPos;
@@ -29,10 +30,25 @@ public class BindingOrFleshbinding {
     public BlockPos position;
     public Level level;
     private CompoundTag idolTag;
-    private BindingInfo bindingInfo;
+    public BindingInfo bindingInfo;
     public int efficiencyReduction;
     private boolean isCreative;
     private ChalkCircle circle;
+
+    public static BindingOrFleshbinding createFrom(IFocus focus) {
+        if (focus instanceof ChalkCircle cc) {
+            var item = cc.getItem();
+            if (item.is(OtherverseItems.SPINDLE_BLOODY.get()) || item.is(OtherverseItems.IDOL.get()))
+                return new BindingOrFleshbinding(cc);
+            return null;
+        }
+        if (focus.getFocusLevel() instanceof ServerLevel sl) {
+            BindingInfo binding = DiagramManager.getBindingOrBoundMobAt(sl, focus.getPos());
+            if (binding == null || binding.mob == null) return null;
+            return new BindingOrFleshbinding(binding);
+        }
+        return null;
+    }
 
     public static BindingInfo getFromSpindle(ChalkCircle circle) {
         if (!(circle.getLevel() instanceof ServerLevel sl)) return null;

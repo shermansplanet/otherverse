@@ -1,0 +1,61 @@
+{
+  "type": "otherverse:contract_loot",
+  "conditions": [
+    {
+      "condition": "forge:loot_table_id",
+      "loot_table_id": "minecraft:chests/end_city_treasure"
+    },
+    {
+      "condition": "minecraft:random_chance",
+      "chance": 0.1
+    }
+  ],
+  "contract": {
+    "range": 8,
+    "Task_0": {
+      "type": "take",
+      "filter_0": 272
+    },
+    "fallback": {
+      "Task_0": {
+        "type": "observe",
+        "filter_0": 271,
+        "success": {
+          "Task_0": {
+            "type": "observe",
+            "filter_0": 272,
+            "success": {
+              "Task_0": {
+                "type": "break",
+                "filter_0": 272,
+                "tag_block_0": {
+                  "age": "5"
+                }
+              }
+            },
+            "failure": {
+              "Task_0": {
+                "type": "break",
+                "filter_0": 271,
+                "block_0": 355
+              },
+              "fallback": {
+                "Task_0": {
+                  "type": "break",
+                  "filter_0": 271
+                }
+              }
+            }
+          }
+        },
+        "failure": {
+          "Task_0": {
+            "type": "put",
+            "filter_0": 272,
+            "block_0": 355
+          }
+        }
+      }
+    }
+  }
+}

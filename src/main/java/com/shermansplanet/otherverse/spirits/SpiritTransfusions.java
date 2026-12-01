@@ -446,21 +446,16 @@ public class SpiritTransfusions {
         if (!diagram.allFocusPositions.contains(targetFocusPos)) return;
 
         SpiritType spiritType;
-        int spiritCount;
+        int spiritAmount;
         if (isTablet) {
             var tag = sourceItem.getTag();
             var spiritLabel = tag.getString("spirit_type");
             spiritType = Spirits.spiritsByLabel.get(spiritLabel);
-            var shrine = HallowHelper.shrineFromTablet(sourceItem, spiritType);
-            if (shrine == null) return;
-            var efficiency = HallowHelper.getEfficiency(sourceFocus.getPos(),
-                    new BlockPos(tag.getInt("linked_position_x"), tag.getInt("linked_position_y"), tag.getInt("linked_position_z")),
-                    shrine.level == sourceFocus.getFocusLevel());
-            spiritCount = Math.round(shrine.getSpiritCount() * efficiency);
+            spiritAmount = HallowHelper.getShrineSpiritCountFromTablet(tag, spiritType);
         } else {
             CompoundTag hallowTag = sourceItem.getTag().getCompound("hallow");
             spiritType = Spirits.spiritsByLabel.get(hallowTag.getString("spirit_type"));
-            spiritCount = hallowTag.getInt("spirit_count");
+            spiritAmount = hallowTag.getInt("spirit_count");
         }
 
         TransientDiagramData data = DiagramManager.getOrCreateLevelData(level);
@@ -483,7 +478,7 @@ public class SpiritTransfusions {
             if (transfusion.spiritType != spiritType) {
                 continue;
             }
-            if (transfusion.price > spiritCount) {
+            if (transfusion.price > spiritAmount) {
                 continue;
             }
             if (spiritType == Spirits.PHLOGISTON

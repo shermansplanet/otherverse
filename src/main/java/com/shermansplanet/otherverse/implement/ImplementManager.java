@@ -507,6 +507,7 @@ public class ImplementManager {
             var amount = Arrays.stream(Spirits.colorSpiritTypes).anyMatch(s -> s == Spirits.spiritsByLabel.get(hallowTag.getString("spirit_type")))
                     ? 999 : REFILL_AMOUNT;
             hallowTag.putInt("spirit_count", amount);
+            hallowTag.putInt("capacity", Math.max(amount, hallowTag.getInt("capacity")));
         }
         item.setTag(itemTag);
     }

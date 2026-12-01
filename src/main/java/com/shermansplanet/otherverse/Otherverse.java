@@ -1,6 +1,8 @@
 package com.shermansplanet.otherverse;
 
 import com.mojang.logging.LogUtils;
+import com.mojang.serialization.Codec;
+import com.mojang.serialization.codecs.RecordCodecBuilder;
 import com.shermansplanet.otherverse.artifacts.BiomeBrazierBlockEntity;
 import com.shermansplanet.otherverse.binding.BindingManager;
 import com.shermansplanet.otherverse.binding.IdolItem;
@@ -23,6 +25,7 @@ import com.shermansplanet.otherverse.others.*;
 import com.shermansplanet.otherverse.potions.OtherversePotions;
 import com.shermansplanet.otherverse.registries.OtherverseBlocks;
 import com.shermansplanet.otherverse.registries.OtherverseItems;
+import com.shermansplanet.otherverse.resources.ContractLootModifier;
 import com.shermansplanet.otherverse.resources.OtherverseFeatureGen;
 import com.shermansplanet.otherverse.artifacts.SpawnAltarBlockEntity;
 import com.shermansplanet.otherverse.artifacts.SpawnAltarRenderer;
@@ -67,6 +70,8 @@ import net.minecraftforge.client.event.RegisterGuiOverlaysEvent;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.common.brewing.BrewingRecipeRegistry;
 import net.minecraftforge.common.extensions.IForgeMenuType;
+import net.minecraftforge.common.loot.IGlobalLootModifier;
+import net.minecraftforge.common.loot.LootModifier;
 import net.minecraftforge.event.AddReloadListenerEvent;
 import net.minecraftforge.eventbus.api.IEventBus;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
@@ -112,6 +117,9 @@ public class Otherverse {
             .icon(() -> Spirits.spiritItems.get(Spirits.COLOR_GRAY).get().getDefaultInstance())
             .build()
     );
+
+    private static final DeferredRegister<Codec<? extends IGlobalLootModifier>> GLM = DeferredRegister.create(ForgeRegistries.Keys.GLOBAL_LOOT_MODIFIER_SERIALIZERS, MODID);
+    private static final RegistryObject<Codec<ContractLootModifier>> CONTRACT_LOOT = GLM.register("contract_loot", ContractLootModifier.CODEC);
 
     private static final DeferredRegister<Enchantment> ENCHANTMENTS = DeferredRegister.create(
             ForgeRegistries.ENCHANTMENTS, MODID);
@@ -237,6 +245,7 @@ public class Otherverse {
         MENU_TYPES.register(modEventBus);
         CREATIVE_TABS.register(modEventBus);
         ENCHANTMENTS.register(modEventBus);
+        GLM.register(modEventBus);
         OtherverseFeatureGen.FEATURES.register(modEventBus);
         bind(context, Registries.PARTICLE_TYPE, OtherverseParticles::registerParticles);
 

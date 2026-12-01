@@ -7,10 +7,7 @@ import com.shermansplanet.otherverse.OtherverseConfig;
 import com.shermansplanet.otherverse.OtherversePacketHandler;
 import com.shermansplanet.otherverse.artifacts.ArtifactManager;
 import com.shermansplanet.otherverse.artifacts.ConnectionBlockManager;
-import com.shermansplanet.otherverse.diagrams.BlockFocus;
-import com.shermansplanet.otherverse.diagrams.ChalkCircle;
-import com.shermansplanet.otherverse.diagrams.DiagramManager;
-import com.shermansplanet.otherverse.diagrams.TransientDiagramData;
+import com.shermansplanet.otherverse.diagrams.*;
 import com.shermansplanet.otherverse.familiar.FamiliarManager;
 import com.shermansplanet.otherverse.others.Banshee;
 import com.shermansplanet.otherverse.registries.OtherverseItems;
@@ -208,7 +205,7 @@ public class BindingManager {
             return false;
         }
         if (oldBinding != null) {
-            if (oldBinding.mob == null || oldBinding.mob.isDeadOrDying()) {
+            if (oldBinding.mob == null || oldBinding.mob.isDeadOrDying() || oldBinding.mob.isRemoved()) {
                 LOGGER.debug("FOUND OLD BINDING WITHOUT MOB");
                 oldBinding.unload();
                 oldBinding = null;
@@ -230,32 +227,9 @@ public class BindingManager {
         if (!rebinding && mob instanceof WitherBoss wither && (wither.getInvulnerableTicks() > 0 || !wither.isPowered())) {
             return false;
         }
-        List<ItemStack> influenceItems = new ArrayList<>();
-        CompoundTag contract = null;
-        for (var influence : focus.getDiagram().influences.entrySet()) {
-            if (!influence.getValue().equals(focus.getPos())) {
-                continue;
-            }
-            BlockPos sourcePos = influence.getKey();
-            if (mob.level().getBlockEntity(sourcePos) instanceof ChalkCircle cc) {
-                influenceItems.add(cc.item);
-                if (cc.item.is(OtherverseItems.CONTRACT.get()) && cc.item.hasTag() && cc.item.getTag().contains("contract")) {
-                    contract = cc.item.getTag().getCompound("contract");
-                }
-                continue;
-            }
-            BlockFocus bf = DiagramManager.getOrCreateLevelData(mob.level()).allBlockFoci.get(sourcePos);
-            if (bf != null) {
-                influenceItems.add(bf.getItem());
-            }
-            BindingInfo sourceBinding = bindingsByPosition.get(sourcePos);
-            if (sourceBinding != null && sourceBinding.mob != null) {
-                ItemStack idol = MobBindingInfluenceUtils.getIdol(sourceBinding.mob.getType());
-                if (idol != null) {
-                    influenceItems.add(idol);
-                }
-            }
-        }
+        List<IFocus> influenceItems = new ArrayList<>();
+        HashSet<IFocus> visited = new HashSet<>();
+        fillInfluenceRecursive(mob, focus, influenceItems, visited);
         var canBeBound = MobBindingInfluenceUtils.CanBeBound(mob, influenceItems, focus);
         if ((!canBeBound.getSecond() && influenceItems.isEmpty()) || !canBeBound.getFirst()) {
             if (rebinding) {
@@ -274,11 +248,33 @@ public class BindingManager {
             binding.register();
             LOGGER.debug("APPLYING BINDING");
             applyBinding(binding, mob, false);
-            if (contract != null) {
-                ContractManager.applyContract(contract, mob, false);
-            }
         }
         return true;
+    }
+
+    public static void fillInfluenceRecursive(Mob mob, IFocus focus, List<IFocus> influenceItems, HashSet<IFocus> visited) {
+        if (!visited.add(focus)) return;
+        var focusItem = visited.size() == 1 ? null : focus.getItem();
+        for (var influence : focus.getDiagram().influences.entrySet()) {
+            if (!influence.getValue().equals(focus.getPos())) {
+                continue;
+            }
+            BlockPos sourcePos = influence.getKey();
+            if (mob.level().getBlockEntity(sourcePos) instanceof ChalkCircle cc) {
+                if (focusItem == null || !cc.getItem().is(focusItem.getItem())) {
+                    influenceItems.add(cc);
+                    fillInfluenceRecursive(mob, cc, influenceItems, visited);
+                }
+                continue;
+            }
+            BlockFocus bf = DiagramManager.getOrCreateLevelData(mob.level()).allBlockFoci.get(sourcePos);
+            if (bf != null) {
+                if (focusItem == null || !bf.getItem().is(focusItem.getItem())) {
+                    influenceItems.add(bf);
+                    fillInfluenceRecursive(mob, bf, influenceItems, visited);
+                }
+            }
+        }
     }
 
     @SubscribeEvent
@@ -299,7 +295,7 @@ public class BindingManager {
                 if (binding.getFocus() != null) {
                     DiagramManager.markDiagramActive(sl, binding.getFocus().getDiagram());
                 }
-                if (mob.isDeadOrDying()) {
+                if (mob.isDeadOrDying() || mob.isRemoved()) {
                     binding.unload();
                     return;
                 }

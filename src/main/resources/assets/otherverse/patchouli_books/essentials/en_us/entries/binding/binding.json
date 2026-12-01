@@ -16,7 +16,7 @@
         },
         {
             "type": "patchouli:text",
-            "text": "Many mobs have an associated spirit type. They can be bound by its opposite.$(br2)For instance, creepers are phlogiston-aligned and require 60 binding influence, so they can be bound by hallows containing at least 60 total water spirits. Some mobs have additional spirit types that can bind or heal them.$(br2)Spirits are often the most compact form of binding, but require extra preparation."
+            "text": "Many mobs have an associated spirit type. They can be bound by its opposite. For instance, creepers are phlogiston-aligned and require 60 binding influence, so they can be bound by hallows, items, blocks, or even other mobs containing at least 60 total water spirits (mobs with spirit types contain spirits equal to their HP). Some mobs have additional spirit types that can bind or heal them."
         },
         {
             "type": "patchouli:image",
@@ -26,7 +26,17 @@
         },
         {
             "type": "patchouli:text",
-            "text": "Mobs can leave their binding focus while remaining bound, but only if the chalk of the diagram is not tampered with at all.$(br2)If the diagram ever changes such that there is no longer enough valid influence, the binding will break. Mobs that break their binding become either hostile or panicked towards the closest player, and receive a brief power-up."
+            "text": "Binding influence can be chained; if item A influences item B influencing the mob, the items (or their spirits) will both contribute to the binding. This only works if A and B are different items. Such chains can be any length."
+        },
+        {
+            "type": "patchouli:image",
+            "images": ["otherverse:textures/gui/entries/binding_8.png"],
+            "border": true,
+            "text": "Two ways to bind a cow with the death spirits in bones."
+        },
+        {
+            "type": "patchouli:text",
+            "text": "Mobs can leave their binding focus while remaining bound, but only if the chalk of the diagram is not tampered with at all.$(br2)Adding or removing blocks or items in the diagram won't break the binding, unless there is no longer enough valid influence. Mobs that break their binding become either hostile or panicked towards the closest player, and receive a brief power-up."
         },
         {
             "type": "patchouli:image",

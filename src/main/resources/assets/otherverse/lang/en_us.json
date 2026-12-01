@@ -27,6 +27,7 @@
     "item.otherverse.rancid_flesh" : "Rancid Flesh",
 
     "enchantment.otherverse.blood_mending" : "Blood Mending",
+    "enchantment.otherverse.blood_mending.desc" : "Drains your health to repair itself.",
 
     "curios.identifier.implement" : "Implement",
 
@@ -284,9 +285,9 @@
     "otherverse.hallow.block_occupied": "Sorry, you can't put hallows in a block that already contains something.",
     "otherverse.tooltip.spawn_type": "Spawn type: %s",
     "otherverse.tooltip.hallow_contents": "%s/%s %s",
-    "otherverse.tooltip.shrine_not_found": "Shrine not found!",
-    "otherverse.tooltip.linked_shrine.this_dimension": "Linked to a shrine at %s, %s, %s in this dimension",
-    "otherverse.tooltip.linked_shrine.other_dimension": "Linked to a shrine at %s, %s, %s in another dimension",
+    "otherverse.tooltip.shrine_not_found": "Hallow not found!",
+    "otherverse.tooltip.linked_shrine.this_dimension": "Linked to a hallow at %s, %s, %s in this dimension",
+    "otherverse.tooltip.linked_shrine.other_dimension": "Linked to a hallow at %s, %s, %s in another dimension",
     "otherverse.tooltip.shrine_capacity": "/%s %s spirits",
     "otherverse.tooltip.efficiency": "%s%% efficiency",
 

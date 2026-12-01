@@ -301,14 +301,6 @@ public class HallowHelper {
         return (float) Math.max(SpiritTabletMinEfficiency, Math.min(1f, SpiritTabletCutoff / dist));
     }
 
-    public static ShrineHelper.Shrine shrineFromTablet(ItemStack stack, SpiritType spiritType) {
-        var tag = stack.getTag();
-        var pos = new BlockPos(tag.getInt("linked_position_x"), tag.getInt("linked_position_y"), tag.getInt("linked_position_z"));
-        var linkedDimension = tag.getInt("linked_dimension");
-        var data = DiagramManager.getOrCreateLevelData(linkedDimension, false);
-        return ShrineHelper.getShrine(data.level, pos);
-    }
-
     @SubscribeEvent
     public static void onTooltip(ItemTooltipEvent event) {
         if (!event.getItemStack().hasTag()) {

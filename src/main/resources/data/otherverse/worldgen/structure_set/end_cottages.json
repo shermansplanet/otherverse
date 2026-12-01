@@ -1,0 +1,15 @@
+{
+  "structures": [
+    {
+      "structure": "otherverse:end_cottage",
+      "weight": 1
+    }
+  ],
+  "placement": {
+    "frequency": 0.1,
+    "type": "minecraft:random_spread",
+    "spacing": 24,
+    "separation": 20,
+    "salt": 573298250
+  }
+}

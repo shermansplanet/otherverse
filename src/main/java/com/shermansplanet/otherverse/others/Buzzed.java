@@ -176,7 +176,7 @@ public class Buzzed extends FlyingMob {
         public void tick() {
             var target = buzzed.getTarget();
             if (target == null) return;
-            if (target.isDeadOrDying() || target.level() != buzzed.level() || target.distanceToSqr(buzzed) > 33 * 33) {
+            if (target.isDeadOrDying() || target.isRemoved() || target.level() != buzzed.level() || target.distanceToSqr(buzzed) > 33 * 33) {
                 buzzed.setTarget(null);
                 return;
             }

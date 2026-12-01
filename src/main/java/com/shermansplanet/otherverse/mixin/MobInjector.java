@@ -70,26 +70,30 @@ public abstract class MobInjector extends LivingEntity {
         getPersistentData().putInt("panicTicks", panicTicks - 1);
 
         ci.cancel();
-        ++this.noActionTime;
-        this.level().getProfiler().push("sensing");
-        this.sensing.tick();
-        this.level().getProfiler().pop();
-        this.level().getProfiler().push("navigation");
-        this.navigation.tick();
-        this.level().getProfiler().pop();
-        this.level().getProfiler().push("mob tick");
-        this.customServerAiStep();
-        this.level().getProfiler().pop();
-        this.level().getProfiler().push("controls");
-        this.level().getProfiler().push("move");
-        this.moveControl.tick();
-        this.level().getProfiler().popPush("look");
-        this.lookControl.tick();
-        this.level().getProfiler().popPush("jump");
-        this.jumpControl.tick();
-        this.level().getProfiler().pop();
-        this.level().getProfiler().pop();
-        this.sendDebugPackets();
+
+        try {
+            ++this.noActionTime;
+            this.level().getProfiler().push("sensing");
+            this.sensing.tick();
+            this.level().getProfiler().pop();
+            this.level().getProfiler().push("navigation");
+            this.navigation.tick();
+            this.level().getProfiler().pop();
+            this.level().getProfiler().push("mob tick");
+            this.customServerAiStep();
+            this.level().getProfiler().pop();
+            this.level().getProfiler().push("controls");
+            this.level().getProfiler().push("move");
+            this.moveControl.tick();
+            this.level().getProfiler().popPush("look");
+            this.lookControl.tick();
+            this.level().getProfiler().popPush("jump");
+            this.jumpControl.tick();
+            this.level().getProfiler().pop();
+            this.level().getProfiler().pop();
+            this.sendDebugPackets();
+        } catch (Exception ignored) {
+        }
     }
 
     @Shadow

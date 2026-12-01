@@ -18,7 +18,7 @@
         },
         {
             "type": "patchouli:text",
-            "text": "If multiple targets have the same outflow, they are ignored. The remaining one with the highest outflow is chosen.$(br2)When looking at a focus, you may notice smaller darker circles. These represent potential influences (blue) and targets (orange) that $(italic)do$() have valid symmetry, but were $(italic)not$() chosen due to the principle just outlined."
+            "text": "If multiple targets have the same outflow, they are ignored. The remaining one with the highest outflow is chosen.$(br2)When looking at a focus, you may notice darker blue and orange dots in other foci. These represent potential influences and targets that $(italic)do$() have valid symmetry, but were $(italic)not$() chosen due to the principle just outlined."
         }
     ]
 }
