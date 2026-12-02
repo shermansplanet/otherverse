@@ -98,6 +98,9 @@ public class ContractTask {
     private Path directPath;
     private int ticksInSameBlock = 0;
     private BlockPos lastPos = null;
+    private int useHoldTicks;
+    private boolean useFinishes;
+    private Item usingItem;
 
     private static HashMap<ResourceLocation, ResourceLocation> harvestItemRemaps = new HashMap<>();
 
@@ -125,7 +128,7 @@ public class ContractTask {
     }
 
     public enum TaskType {
-        MOVE, TAKE, PUT, BREAK, ATTACK, CRAFT, OBSERVE
+        MOVE, TAKE, PUT, BREAK, ATTACK, CRAFT, OBSERVE, USE
     }
 
     private static record BlockstateMatch(HashMap<String, String> props) {
@@ -151,6 +154,7 @@ public class ContractTask {
             case "attack" -> taskType = TaskType.ATTACK;
             case "craft" -> taskType = TaskType.CRAFT;
             case "observe" -> taskType = TaskType.OBSERVE;
+            case "use" -> taskType = TaskType.USE;
             default -> taskType = null;
         }
         if (tag.contains("success")) {
@@ -249,6 +253,14 @@ public class ContractTask {
             offsetBases.add(new BlockPos(0, -128, 0));
         }
         taskId = id.toString();
+    }
+
+    /**
+     * A "use" task with no targets or filters uses its held item right away, without a block.
+     */
+    public boolean isTargetlessUse() {
+        return taskType == TaskType.USE && positionFilters.isEmpty() && corner0 == null
+                && blockFilters.isEmpty() && itemFilters.isEmpty();
     }
 
     private boolean isValidItem(ItemStack stack) {
@@ -406,7 +418,8 @@ public class ContractTask {
             potentialMovePositions.add(pos);
             potentialMovePositions.add(pos.above());
         } else {
-            var canDoCenter = taskType != TaskType.PUT;
+            // A mob using a block stands beside it, so the clicked face is well defined; air it can stand in.
+            var canDoCenter = taskType != TaskType.PUT && (taskType != TaskType.USE || mob.level().isEmptyBlock(pos));
             for (var i = -1; i <= h + 1; i++) {
                 var verticalOffset = pos.offset(0, -i, 0);
                 if (canDoCenter) potentialMovePositions.add(verticalOffset);
@@ -436,6 +449,22 @@ public class ContractTask {
 
     private boolean isBlockAcceptableTarget(BlockPos pos, boolean inPositionFilter) {
         switch (taskType) {
+            case USE:
+                if (isTargetlessUse()) return false;
+                if (!blockFilters.isEmpty()) {
+                    var anyMatches = false;
+                    for (var offsetIndex = 0; offsetIndex < offsets.size(); offsetIndex++) {
+                        Block block = mob.level().getBlockState(pos.subtract(processOffset(offsetIndex))).getBlock();
+                        if (blockFilters.contains(block.asItem()) || blockFilters.contains(BlockFocus.getBlockReplacement(block))) {
+                            anyMatches = true;
+                            break;
+                        }
+                    }
+                    if (!anyMatches) return false;
+                }
+                // Air is only a target when explicitly positioned: the mob goes there and uses its item without a block.
+                if (mob.level().isEmptyBlock(pos)) return inPositionFilter && itemFilters.isEmpty();
+                return isValidBlock(mob.level().getBlockState(pos), pos);
             case BREAK:
                 if (blockFilters.isEmpty()) {
                     if (itemFilters.isEmpty() && !felling && !harvesting && !inPositionFilter && Math.round(mob.position().y) > pos.getY())
@@ -709,6 +738,10 @@ public class ContractTask {
             return false;
         }
 
+        if (taskType == TaskType.USE && targetPos == null) {
+            return tickUse();
+        }
+
         var priorTargetPos = targetPos;
 
         if (harvesting && !isValidBlock(mob.level().getBlockState(targetPos), targetPos)) return fail();
@@ -927,6 +960,8 @@ public class ContractTask {
                 mob.level().playSound(null, targetPos, blockstate.getSoundType().getHitSound(), SoundSource.BLOCKS, 1f, 1f);
             }
             return false;
+        } else if (taskType == TaskType.USE) {
+            return tickUse();
         } else if (taskType == TaskType.CRAFT) {
             if (doActionTicks == 0 && !isBlockAcceptableTarget(targetPos, false)) return fail();
             if (!mob.swinging) {
@@ -983,6 +1018,49 @@ public class ContractTask {
             }
         }
         return succeed();
+    }
+
+    /**
+     * Right-click the target block (or the air, without one) with the held item, as a player would. Items that are
+     * held while in use, like food or bows, are held for their use time before finishing.
+     */
+    private boolean tickUse() {
+        var hasBlock = targetPos != null && !mob.level().isEmptyBlock(targetPos);
+        var face = hasBlock ? MobItemUser.getClickedFace(mob, targetPos) : null;
+        Vec3 aim = hasBlock ? MobItemUser.getClickLocation(targetPos, face) : targetPos != null ? targetPos.getCenter() : null;
+        if (aim != null) {
+            mob.lookAt(EntityAnchorArgument.Anchor.FEET, aim);
+            mob.lookAt(EntityAnchorArgument.Anchor.EYES, aim);
+        }
+        var held = BindingManager.getHeldItem(mob);
+
+        if (doActionTicks == 0) {
+            if (!held.isEmpty() && boundGoal.isOnItemCooldown(held.getItem())) return false;
+            mob.swing(InteractionHand.MAIN_HAND);
+            var result = MobItemUser.use(mob, boundGoal, hasBlock ? targetPos : null, face, aim);
+            if (!result.consumed()) return fail();
+            if (result.holdTicks() <= 0) return succeed();
+            useHoldTicks = result.holdTicks();
+            useFinishes = result.finishes();
+            usingItem = held.getItem();
+            doActionTicks = 1;
+            return false;
+        }
+
+        if (held.isEmpty() || held.getItem() != usingItem) return fail();
+        doActionTicks++;
+        if (useFinishes && doActionTicks % 4 == 0 && mob.level() instanceof ServerLevel sl) {
+            var anim = held.getUseAnimation();
+            var sound = anim == UseAnim.DRINK ? held.getDrinkingSound() : held.getEatingSound();
+            mob.playSound(sound, 0.5f, 0.9f + mob.getRandom().nextFloat() * 0.2f);
+            if (anim == UseAnim.EAT) {
+                var mouth = mob.getEyePosition().add(mob.getLookAngle().scale(0.3));
+                sl.sendParticles(new ItemParticleOption(ParticleTypes.ITEM, held), mouth.x, mouth.y - 0.1, mouth.z,
+                        5, 0.1, 0.1, 0.1, 0.05);
+            }
+        }
+        if (doActionTicks < useHoldTicks) return false;
+        return MobItemUser.finishUsing(mob, boundGoal, aim, useHoldTicks, useFinishes) ? succeed() : fail();
     }
 
     private ItemStack getPickupItemStack() {

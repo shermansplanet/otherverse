@@ -332,6 +332,7 @@
     "otherverse.contract.task.attack": "Attack",
     "otherverse.contract.task.craft": "Craft",
     "otherverse.contract.task.observe": "Observe",
+    "otherverse.contract.task.use": "Use",
     "otherverse.contract.on.fallback": "On fallback:",
     "otherverse.contract.spindle": "%s %s",
     "otherverse.contract.spindle_position": "%s's %s position",

@@ -1,0 +1,18 @@
+{
+    "name": "Action: Use",
+    "icon": "otherverse:self",
+    "category": "otherverse:contracts",
+    "sortnum": 105,
+    "pages": [
+        {
+            "type": "patchouli:spotlight",
+            "item": "otherverse:self",
+            "title" : "Use",
+            "text": "Putting some Self into a contract grants mobs the miraculous ability to right-click. It denotes the \"use\" action: the mob will interact with a block as if a player had right-clicked it, from whichever side of the block it is standing on.$(br2)Targets and filters work the same way as they do for $(l:otherverse:contracts/7_break)breaking$()."
+        },
+        {
+            "type": "patchouli:text",
+            "text": "If the mob is holding an item, it will use that item on the block. The action succeeds if the interaction did something, and fails otherwise.$(br2)If there are no targets or filters, or the target is air, the mob will simply use the item it is holding. Items such as food and bows will take the same amount of time to use as a player would. Some items may not work, as they inherently require a player."
+        }
+    ]
+}

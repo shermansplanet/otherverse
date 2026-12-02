@@ -233,6 +233,8 @@ public class ContractManager {
             tag.putString("type", "harvest");
         } else if (taskItem.getItem() instanceof AxeItem) {
             tag.putString("type", "fell");
+        } else if (taskItem.is(OtherverseItems.SELF.get())) {
+            tag.putString("type", "use");
         } else if (taskItem.is(Items.CRAFTING_TABLE)) {
             tag.putString("type", "craft");
             isCrafting = true;

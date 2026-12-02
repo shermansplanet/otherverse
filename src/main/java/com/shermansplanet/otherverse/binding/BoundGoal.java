@@ -116,13 +116,25 @@ public class BoundGoal extends Goal {
 
     public HashSet<Item> itemDropDenyList = new HashSet<>();
     public boolean takesAll;
+    /**
+     * Game time at which each item's use cooldown (e.g. ender pearls) ends for this mob.
+     */
+    public final HashMap<Item, Long> itemCooldowns = new HashMap<>();
+
+    public boolean isOnItemCooldown(Item item) {
+        var end = itemCooldowns.get(item);
+        if (end == null) return false;
+        if (mob.level().getGameTime() < end) return true;
+        itemCooldowns.remove(item);
+        return false;
+    }
 
     public void switchToDecider(ContractDecider decider) {
         currentDecider = decider;
         currentTask = null;
         needsToScanArea = false;
         for (ContractTask task : currentDecider.tasks) {
-            if (task.positionFilters.isEmpty() && task.corner0 == null) {
+            if (task.positionFilters.isEmpty() && task.corner0 == null && !task.isTargetlessUse()) {
                 needsToScanArea = true;
                 break;
             }
@@ -658,6 +670,13 @@ public class BoundGoal extends Goal {
                 if (!task.isPossible()) {
                     continue;
                 }
+                if (task.isTargetlessUse()) {
+                    currentTask = task;
+                    currentTask.targetPos = null;
+                    currentTask.targetMovePos = null;
+                    lookIndex = 0;
+                    return true;
+                }
                 for (ContractManager.PositionOrSpindle positionFilter : task.positionFilters) {
                     var pos = positionFilter.getPos(mob.level());
                     var accessFrom = task.isAcceptableTarget(pos, true);
@@ -774,7 +793,7 @@ public class BoundGoal extends Goal {
                 }
                 BlockPos pos = basePos.offset(lookOffset);
                 for (ContractTask task : currentDecider.tasks) {
-                    if (task.positionFilters.isEmpty() && task.corner0 == null && task.isPossible()) {
+                    if (task.positionFilters.isEmpty() && task.corner0 == null && !task.isTargetlessUse() && task.isPossible()) {
                         var accessFrom = task.isAcceptableTarget(pos, false);
                         if (accessFrom != null) {
                             currentTask = task;
